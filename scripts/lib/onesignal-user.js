@@ -1,6 +1,10 @@
+// const isFlowDashSite =
+//   window.location.origin === "https://naeun-k.github.io" &&
+//   window.location.pathname.startsWith("/flowdash/");
 const isFlowDashSite =
-  window.location.origin === "https://naeun-k.github.io" &&
-  window.location.pathname.startsWith("/flowdash/");
+  window.location.origin === "https://flowdash-tau.vercel.app" ||
+  (window.location.origin === "https://naeun-k.github.io" &&
+    window.location.pathname.startsWith("/flowdash/"));
 
 export function syncOneSignalUser(user) {
   if (!isFlowDashSite || !import.meta.env.VITE_ONESIGNAL_APP_ID) {
