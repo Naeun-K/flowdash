@@ -8,7 +8,11 @@ import {
   saveTodo as saveFirestoreTodo,
   deleteTodo as deleteFirestoreTodo,
   deleteAllTodos as deleteAllFirestoreTodos,
+  expireTodo,
+  getTodoExpiryAt,
+  markTodoExpired,
 } from "./lib/firestore.js";
+import { auth } from "./lib/auth.js";
 import {
   openNotificationSettings,
   recalculateNotifications,
@@ -31,6 +35,60 @@ const modalTitle = document.querySelector(".modal-title");
 const modalSubmitButton = document.querySelector(".modal-submit-button");
 // 상태 변수 영역에 추가
 let tasks = [];
+
+let tasksUser = null;
+let expiryTimer;
+let expiryRunning = false;
+
+function scheduleTodoExpiry(minDelay = 0) {
+  clearTimeout(expiryTimer);
+  if (!tasksUser || tasksUser !== auth.currentUser || expiryRunning) return;
+
+  const nextDueAt = tasks.reduce(
+    (earliest, task) => Math.min(earliest, getTodoExpiryAt(task)),
+    Infinity,
+  );
+  if (!Number.isFinite(nextDueAt)) return;
+
+  const delay = Math.max(minDelay, nextDueAt - Date.now());
+  expiryTimer = setTimeout(refreshExpiredTodos, Math.min(delay, 2_147_483_647));
+}
+
+async function refreshExpiredTodos() {
+  const user = tasksUser;
+  if (!user || user !== auth.currentUser || expiryRunning) return;
+
+  const now = Date.now();
+  const dueTasks = tasks.filter((task) => getTodoExpiryAt(task) <= now);
+  expiryRunning = true;
+  let retryDelay = 0;
+  try {
+    const results = await Promise.allSettled(
+      dueTasks.map(async (task) => {
+        const updated = await expireTodo(task.id, user);
+        if (tasksUser !== user || auth.currentUser !== user) return false;
+
+        const index = tasks.indexOf(task);
+        if (index < 0) return false;
+        if (updated) tasks[index] = updated;
+        else tasks.splice(index, 1);
+        return true;
+      }),
+    );
+    for (const result of results) {
+      if (result.status === "rejected") {
+        retryDelay = 30_000;
+        console.error("Todo 만료 처리 실패:", result.reason);
+      }
+    }
+    if (results.some((result) => result.status === "fulfilled" && result.value)) {
+      window.dispatchEvent(new Event("todoUpdated"));
+    }
+  } finally {
+    expiryRunning = false;
+    scheduleTodoExpiry(retryDelay);
+  }
+}
 
 // --- 모달 제어용 상태 변수 ---
 /** @type {string} 현재 모달에서 선택된 태스크 상태 ('TODO' | 'DOING' | 'DONE') */
@@ -239,7 +297,9 @@ export function getTasks() {
  * @returns {Promise<void>}
  */
 async function loadTasks() {
+  const user = auth.currentUser;
   tasks = await getFirestoreTodos();
+  tasksUser = auth.currentUser === user ? user : null;
 }
 /**
  * 현재 로그인한 사용자의 Todo를 Firestore에서 불러와
@@ -249,6 +309,7 @@ async function loadTasks() {
  */
 export async function loadUserTodos() {
   await loadTasks();
+  if (!tasksUser || tasksUser !== auth.currentUser) return;
 
   renderTodos(getTasks());
 }
@@ -441,6 +502,10 @@ async function saveData(e) {
     ),
   };
   try {
+    taskData.expiredAt = currentSelectedStatus === "DONE"
+      ? prevTask?.expiredAt ?? null
+      : null;
+    Object.assign(taskData, markTodoExpired(taskData, now));
     await saveFirestoreTodo(taskData);
 
     if (editingTaskId) {
@@ -555,11 +620,35 @@ function updateCounts(tasks) {
   const totalEl = document.querySelector(".card-count-total");
   if (totalEl) totalEl.textContent = String(tasks.length);
 
+  const expiredCount = tasks.filter((task) => task.status === "DONE" && task.expiredAt).length;
+
+  const completedCount = doneCount - expiredCount;
+  const breakdown = {
+    "statistics-completed": completedCount,
+    "statistics-expired": expiredCount,
+    "statistics-total": tasks.length,
+    "statistics-achieved-completed": completedCount,
+  };
+
+  Object.entries(breakdown).forEach(([id, count]) => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = String(count);
+  });
+
+  if (expiredCount > 0) {
+    const achievedEl = document.querySelector(".achieved-rate");
+    if (achievedEl) {
+      achievedEl.textContent = `${Math.round(((doneCount - expiredCount) / tasks.length) * 100)}%`;
+    }
+    return;
+  }
+
   const achieved = tasks.length
     ? Math.round((doneCount / tasks.length) * 100)
     : 0;
   const achievedEl = document.querySelector(".achieved-rate");
   if (achievedEl) achievedEl.textContent = `${achieved}%`;
+  if (achievedEl && tasks.length === 0) achievedEl.textContent = "—";
 }
 
 /**
@@ -669,6 +758,18 @@ function createTodoElement(todo) {
         }
       }
     }
+    if (todo.status === "DONE" && todo.expiredAt) {
+      cloned.querySelector(".done-time")?.style.setProperty("display", "none");
+
+      const header = cloned.querySelector(".todo-icon-container");
+      if (header) {
+        const badge = document.createElement("span");
+        badge.className = "todo-expiry-badge";
+        badge.textContent = "기간만료";
+        const closeButton = header.querySelector(".todo-close-icon");
+        header.insertBefore(badge, closeButton);
+      }
+    }
     // 이전 데이터에 dueAt이 없으면 생성 시간 + 24시간으로 표시
     const effectiveDueAt =
       Number(todo.dueAt) || Number(todo.createdAt) + 24 * 60 * 60 * 1000;
@@ -698,6 +799,14 @@ function createTodoElement(todo) {
         event.stopPropagation();
 
         openNotificationSettings(todo, async (notifications) => {
+          const currentTask = tasks.find((item) => item.id === todo.id);
+          if (
+            !currentTask || currentTask.status === "DONE" ||
+            getTodoExpiryAt(currentTask) <= Date.now()
+          ) {
+            throw new Error("완료되거나 만료된 업무는 알림을 설정할 수 없습니다.");
+          }
+
           const updatedTask = {
             ...todo,
             dueAt: effectiveDueAt,
@@ -871,6 +980,7 @@ export function renderTodos(todoList) {
   // 데이터 변경 사항 대시보드 통계 카드에 전파 동기화
   const allTasksForStats = getTasks();
   updateCounts(allTasksForStats);
+  scheduleTodoExpiry();
 }
 
 /**
@@ -1014,6 +1124,29 @@ async function resetAllTasks() {
  * 페이지 기동 시 저장 데이터를 기반으로 렌더링을 지시하고 모달 이벤트 세팅을 처리합니다.
  */
 export function initTodoManager() {
+  const expiryStyle = document.createElement("style");
+  expiryStyle.textContent = `
+    .todo-expiry-badge {
+      margin-left: auto;
+      padding: 2.4px 8px;
+      border-radius: 4px;
+      background: #fff0ed;
+      color: #982a22;
+      font-size: 11.2px;
+      font-weight: 700;
+      line-height: 16.8px;
+    }
+    body.dark .todo-expiry-badge {
+      background: #492829;
+      color: #ffc1b4;
+    }
+  `;
+  document.head.append(expiryStyle);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) scheduleTodoExpiry();
+  });
+
   // 전체 데이터 초기화
   const resetButton = document.querySelector(
     ".reset-data-button:not(.reset-filter-button)",
