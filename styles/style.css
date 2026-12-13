@@ -679,7 +679,7 @@ button {
 
 .statistics-breakdown {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.4;
   text-align: right;
 }
@@ -2033,7 +2033,7 @@ body.dark .todo-due-placeholder {
   display: flex;
   width: 100%;
   padding-right: 0;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: flex-start;
   align-self: stretch;
   height: 22px;
@@ -2050,7 +2050,7 @@ body.dark .todo-due-placeholder {
   text-transform: uppercase;
 }
 .todo-expiry-badge {
-  margin-left: auto;
+  /* margin-left: 6px; */
   padding: 2.4px 8px;
   border-radius: 4px;
   background: #fff0ed;
@@ -2062,6 +2062,23 @@ body.dark .todo-due-placeholder {
 .todo-expiry-badge[hidden] {
   display: none;
 }
+/* 왼쪽에 우선순위와 기간만료 배지를 나란히 배치 */
+.todo-container .todo-icon-container > .todo-priority-icon {
+  order: -2;
+}
+
+.todo-container .todo-icon-container > .todo-expiry-badge {
+  order: -1;
+  margin-inline-start: 6px;
+}
+
+/* 첫 번째 버튼부터 오른쪽으로 밀기 */
+.todo-container
+  .todo-icon-container
+  > :nth-child(1 of :not(.todo-priority-icon, .todo-expiry-badge, [hidden])) {
+  margin-inline-start: auto;
+}
+
 body.dark .todo-expiry-badge {
   background: #492829;
   color: #ffc1b4;
@@ -2107,6 +2124,7 @@ body.dark .todo-priority-icon.priority-high {
   color: #efb2b2;
 }
 .todo-close-icon {
+  margin-left: auto;
   border: 1px solid var(--color-border);
   height: fit-content;
   aspect-ratio: 1 / 1;
@@ -2825,7 +2843,7 @@ body.dark .null-data {
   }
 
   .statistics-breakdown {
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 
