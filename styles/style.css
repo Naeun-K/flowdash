@@ -639,8 +639,7 @@ button {
   justify-content: center;
   align-items: flex-start;
   gap: 0;
-  flex: 1 0 0;
-  align-self: stretch;
+  min-width: 0;
   border-radius: 12px;
   border: 1px solid var(--color-border);
   background: var(--color-white);
@@ -663,6 +662,46 @@ button {
   font-size: 32px;
   font-weight: 700;
   line-height: 32px;
+}
+
+.todo-statistics-card:is(.done, .achieve) {
+  padding-inline: 12px;
+}
+
+.statistics-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+}
+
+.statistics-breakdown {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.statistics-breakdown > span {
+  display: block;
+}
+
+.statistics-expired {
+  color: #ab4038;
+}
+
+.todo-statistics-card.achieve .card-count {
+  color: var(--theme-text);
+}
+
+body.dark .statistics-breakdown {
+  color: var(--dark-text-secondary);
+}
+
+body.dark .statistics-expired {
+  color: #ffab9e;
 }
 
 .board-container {
@@ -1262,10 +1301,9 @@ body.dark .notification-settings-actions button:last-child {
 }
 
 .todo-statistics-container {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding-bottom: 16px;
-  flex-direction: row;
-  align-items: flex-start;
   align-self: stretch;
   gap: 16px;
 }
@@ -2011,6 +2049,24 @@ body.dark .todo-due-placeholder {
   letter-spacing: 0.5px;
   text-transform: uppercase;
 }
+.todo-expiry-badge {
+  margin-left: auto;
+  padding: 2.4px 8px;
+  border-radius: 4px;
+  background: #fff0ed;
+  color: #982a22;
+  font-size: 11.2px;
+  font-weight: 700;
+  line-height: 16.8px;
+}
+.todo-expiry-badge[hidden] {
+  display: none;
+}
+body.dark .todo-expiry-badge {
+  background: #492829;
+  color: #ffc1b4;
+}
+
 /* 낮음 */
 .todo-priority-icon.priority-low {
   background-color: #d9f2e6;
@@ -2133,7 +2189,7 @@ body.dark .todo-priority-icon.priority-high {
 .todo-container.completed-task .todo-title {
   text-decoration-line: line-through;
 }
-.todo-container.completed-task .done-time {
+.todo-container.completed-task .done-time:not([hidden]) {
   display: flex;
 }
 .todo-container.update-task .update-time {
@@ -2700,35 +2756,18 @@ body.dark .null-data {
     width: 100%;
   }
 
-  .achieve .card-count {
-    color: var(--theme-text);
-  }
-
   .todo-statistics-container {
-    flex-wrap: wrap;
-    gap: 16px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     padding-bottom: 24px;
   }
 
-  .todo {
-    order: 2;
-  }
-  .doing {
-    order: 3;
-  }
-  .done {
-    order: 4;
-  }
-  .total {
-    order: 1;
-  }
-  .achieve {
-    order: 5;
-  }
   .todo-statistics-card {
-    flex: 0 0 calc(50% - (16px / 2));
-    max-width: calc(50% - (16px / 2));
+    grid-column: span 2;
     padding: 20px;
+  }
+
+  .todo-statistics-card:is(.done, .achieve) {
+    grid-column: span 3;
   }
 
   .todo-statistics-card .card-title {
@@ -2761,6 +2800,35 @@ body.dark .null-data {
   }
 }
 /* 모바일 미디어 쿼리 (브레이크포인트: 320px~767px) */
+@media (max-width: 767px) {
+  .todo-statistics-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .todo-statistics-container .todo-statistics-card {
+    grid-column: span 1;
+    padding: 11px 9px;
+  }
+
+  .todo-statistics-container .todo-statistics-card.total {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 64px;
+  }
+
+  .todo-statistics-card .card-count {
+    font-size: 25px;
+    line-height: 25px;
+  }
+
+  .statistics-breakdown {
+    font-size: 10px;
+  }
+}
+
 @media (min-width: 320px) and (max-width: 767px) {
   /* =========================
    모바일 새 할 일 모달

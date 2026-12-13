@@ -380,12 +380,24 @@
               <span class="card-count doing-count">0</span>
             </div>
             <div class="todo-statistics-card done">
-              <span class="card-title"> Done </span>
-              <span class="card-count done-count"> 0 </span>
+              <span class="card-title">Done</span>
+              <div class="statistics-value-row">
+                <span class="card-count done-count">0</span>
+                <div class="statistics-breakdown">
+                  <span>완료 <span id="statistics-completed">0</span></span>
+                  <span class="statistics-expired">기간만료 <span id="statistics-expired">0</span></span>
+                </div>
+              </div>
             </div>
             <div class="todo-statistics-card achieve">
               <span class="card-title">Achieved</span>
-              <span class="card-count achieved-rate"> 0% </span>
+              <div class="statistics-value-row">
+                <span class="card-count achieved-rate">—</span>
+                <div class="statistics-breakdown">
+                  <span>전체 <span id="statistics-total">0</span>건 중</span>
+                  <span>완료 <span id="statistics-achieved-completed">0</span>건</span>
+                </div>
+              </div>
             </div>
           </section>
           <!-- 정렬 및 필터 섹션 -->
@@ -1001,6 +1013,7 @@
       <div id="hidden-card" class="todo-container" hidden>
         <div class="todo-icon-container">
           <div class="todo-priority-icon">중간</div>
+          <span class="todo-expiry-badge" hidden>기간만료</span>
           <button
             type="button"
             class="todo-close-icon"
