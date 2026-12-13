@@ -1,6 +1,3 @@
-// const isFlowDashSite =
-//   window.location.origin === "https://naeun-k.github.io" &&
-//   window.location.pathname.startsWith("/flowdash/");
 const isFlowDashSite =
   window.location.origin === "https://flowdash-tau.vercel.app" ||
   (window.location.origin === "https://naeun-k.github.io" &&

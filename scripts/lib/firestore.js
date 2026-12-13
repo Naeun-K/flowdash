@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  runTransaction,
   setDoc,
 } from "firebase/firestore";
 import { firebaseApp } from "./firebase-config";
@@ -84,6 +85,54 @@ async function syncTodoNotifications(user, task) {
   });
 }
 
+export function getTodoDueAt(task) {
+  return Number(task.dueAt) || Number(task.createdAt) + 24 * 60 * 60 * 1000;
+}
+
+export function getTodoExpiryAt(task) {
+  if (task.status !== "TODO" && task.status !== "DOING") return Infinity;
+  const dueAt = getTodoDueAt(task);
+  return Number.isFinite(dueAt) && dueAt > 0 ? dueAt : Infinity;
+}
+
+export function markTodoExpired(task, now = Date.now()) {
+  const dueAt = getTodoExpiryAt(task);
+  if (dueAt > now) return task;
+  return { ...task, status: "DONE", dueAt, expiredAt: dueAt, completedAt: null };
+}
+
+async function expireTodoDocument(todoRef) {
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(todoRef);
+    if (!snapshot.exists()) return null;
+
+    const task = snapshot.data();
+    const updated = markTodoExpired(task);
+    if (updated !== task) {
+      transaction.update(todoRef, {
+        status: updated.status,
+        dueAt: updated.dueAt,
+        expiredAt: updated.expiredAt,
+        completedAt: updated.completedAt,
+      });
+    }
+    return updated;
+  });
+}
+
+export async function expireTodo(taskId, user) {
+  if (auth.currentUser !== user) return null;
+  const task = await expireTodoDocument(doc(db, "users", user.uid, "todos", taskId));
+  if (task?.status === "DONE") {
+    try {
+      await syncTodoNotifications(user, task);
+    } catch (error) {
+      console.error("만료된 Todo 알림 동기화 실패:", error);
+    }
+  }
+  return task;
+}
+
 /**
  * 현재 사용자의 모든 Todo를 가져오고 알림 일정을 동기화합니다.
  */
@@ -92,6 +141,24 @@ export async function getTodos() {
   const snapshot = await getDocs(collection(db, "users", user.uid, "todos"));
 
   const tasks = snapshot.docs.map((todoDoc) => todoDoc.data());
+
+  const expiredIndexes = await Promise.all(tasks.map(async (task, index) => {
+    if (getTodoExpiryAt(task) > Date.now()) return -1;
+
+    const todoDoc = snapshot.docs[index];
+    try {
+      const updated = await expireTodoDocument(todoDoc.ref);
+      if (!updated) return index;
+      tasks[index] = updated;
+    } catch (error) {
+      console.error(`Todo ${todoDoc.id} 만료 처리 실패:`, error);
+    }
+    return -1;
+  }));
+
+  for (const index of expiredIndexes.reverse()) {
+    if (index >= 0) tasks.splice(index, 1);
+  }
 
   const results = await Promise.allSettled(
     tasks.map((task) => syncTodoNotifications(user, task)),
